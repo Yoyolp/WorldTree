@@ -1,11 +1,9 @@
 import {
   activeAbilities,
   buildSnapshot,
-  effectiveSheet,
   emptyEventState,
   getRulePack,
   makeRng,
-  mergeAbilities,
   META_END,
   META_START,
   performCheck,
@@ -53,12 +51,31 @@ import {
   resolveEvents,
   runCheck,
   endTurn,
+  type NodeAdvance,
 } from '../engine/resolver.js';
 
 export interface PlayContext {
   world: World;
   session: Session;
   script: StoryScript | null;
+}
+
+/**
+ * 本回合的剧本上下文。
+ *
+ * 把这五个「总是同时更新」的字段收进一个对象，
+ * 是为了让节点推进只有一条赋值路径（见 runTurn 里的 applyNodeAdvance）。
+ */
+interface NodeState {
+  /** 本回合结束后的节点 id（没有剧本时 === state.nodeId） */
+  nodeId: string | undefined;
+  /** 给模型的「当前剧情节拍」描述 */
+  directive: string | undefined;
+  /** 当前节点可见的选项（已按 flag/能力过滤） */
+  choices: ScriptChoice[] | undefined;
+  /** 当前节点是否结局节点 */
+  ending: boolean;
+  endingTitle: string | undefined;
 }
 
 export function loadContext(sessionId: string): PlayContext {
@@ -236,23 +253,38 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
   }
 
   /* ---------- 1. 剧本节点推进 ---------- */
-  let nodeDirective: string | undefined;
-  let scriptedChoices: ScriptChoice[] | undefined;
-  let scriptedNodeId = state.nodeId;
-  let isEnding = false;
-  let endingTitle: string | undefined;
   /**
-   * 本回合是否**刚刚**走进结局节点。
+   * 本回合的剧本上下文。
    *
-   * `isEnding` 是「当前节点是结局节点」的静态属性，停在结局里每回合都为 true；
-   * 而「结局刚刚发生」只应该成立一次 —— 用它来决定要不要生成存档、
-   * 要不要弹提示、要不要让玩家做「收尾 / 尾声」的选择。
+   * 以前这里有一组平行变量（directive / choices / scriptedNodeId /
+   * ending / endingTitle），并且在「首次进入」「已在节点」「选了剧本选项」
+   * 「模型 goto」四条分支里各抄了一遍赋值。现在只有一处：
+   * 所有分支都产出一个 NodeAdvance，再由 applyNodeAdvance 统一吸收。
    */
-  let justReachedEnding = false;
-  /** 结局节点 id（跨回合记住，供后续判断是否停在结局里） */
-  const previousNodeId = state.nodeId;
+  const node: NodeState = {
+    nodeId: state.nodeId,
+    directive: undefined,
+    choices: undefined,
+    ending: false,
+    endingTitle: undefined,
+  };
   /** 玩家本回合选中的剧本选项（用于后续检定） */
   let pickedChoice: ScriptChoice | undefined;
+
+  /**
+   * 把一个 NodeAdvance 吸收进 node 并推进 state —— 取代原先四处重复赋值。
+   *
+   * 注意「结局刚刚发生」这件事不在这里判定：state.ending.announced 才是唯一依据。
+   * 原先的 justReachedEnding 变量只被赋值、从未被读取，已经删掉。
+   */
+  const applyNodeAdvance = (advance: NodeAdvance) => {
+    state = advance.state;
+    node.nodeId = advance.nodeId ?? node.nodeId;
+    node.choices = advance.choices;
+    node.directive = advance.directive;
+    node.ending = advance.ending;
+    node.endingTitle = advance.endingTitle;
+  };
 
   if (script) {
     const currentNode = state.nodeId ? findNode(script, state.nodeId) : undefined;
@@ -260,23 +292,14 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
 
     if (!currentNode && activeNode) {
       // 第一次进入：需要结算 on-enter
-      const entered = enterNode(script, activeNode.id, state, { ownAbilities: playerChar?.abilities });
-      state = entered.state;
-      scriptedNodeId = activeNode.id;
-      scriptedChoices = entered.choices;
-      nodeDirective = entered.directive;
-      isEnding = entered.ending;
-      endingTitle = entered.endingTitle;
-      if (entered.ending && previousNodeId !== activeNode.id) justReachedEnding = true;
+      applyNodeAdvance(enterNode(script, activeNode.id, state, { ownAbilities: playerChar?.abilities }));
+      node.nodeId = activeNode.id;
     } else if (currentNode) {
       // 已经在这个节点里：只取选项与描述，**不重跑 on-enter**，
       // 否则玩家在节点里多待一回合就再扣一次 san/hp。
-      const entered = enterNode(script, currentNode.id, state, { applyOnEnter: false, ownAbilities: playerChar?.abilities });
-      state = entered.state;
-      scriptedChoices = entered.choices;
-      nodeDirective = entered.directive;
-      isEnding = entered.ending;
-      endingTitle = entered.endingTitle;
+      applyNodeAdvance(
+        enterNode(script, currentNode.id, state, { applyOnEnter: false, ownAbilities: playerChar?.abilities }),
+      );
     }
 
     // 玩家点的选项是否属于当前剧本节点（模型的选项 id 不会命中这里）
@@ -288,26 +311,12 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
 
     if (pickedChoice) {
       // 剧本选项：按节点定义推进（只有这一条会改 state.nodeId）
-      const advanced = applyChoice(script, state, pickedChoice, { ownAbilities: playerChar?.abilities });
-      state = advanced.state;
-      scriptedNodeId = advanced.nodeId ?? scriptedNodeId;
-      scriptedChoices = advanced.choices;
-      nodeDirective = advanced.directive;
-      isEnding = advanced.ending;
-      endingTitle = advanced.endingTitle;
-      if (advanced.ending && advanced.nodeId !== previousNodeId) justReachedEnding = true;
+      applyNodeAdvance(applyChoice(script, state, pickedChoice, { ownAbilities: playerChar?.abilities }));
     } else if (req.goto) {
       // 模型选项：它指定了要去的节点。指回当前节点等于原地踏步，不重复结算。
       const gotoNode = findNode(script, req.goto);
-      if (gotoNode && gotoNode.id !== scriptedNodeId) {
-        const entered = enterNode(script, gotoNode.id, state, { ownAbilities: playerChar?.abilities });
-        state = entered.state;
-        scriptedNodeId = gotoNode.id;
-        scriptedChoices = entered.choices;
-        nodeDirective = entered.directive;
-        isEnding = entered.ending;
-        endingTitle = entered.endingTitle;
-        if (entered.ending && gotoNode.id !== previousNodeId) justReachedEnding = true;
+      if (gotoNode && gotoNode.id !== node.nodeId) {
+        applyNodeAdvance(enterNode(script, gotoNode.id, state, { ownAbilities: playerChar?.abilities }));
       }
     }
   }
@@ -380,21 +389,21 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
 
   // 新会话第一回合：先补触发起始节点（进入时发生的事件）
   if (state.events.turns === 0) {
-    fireNodeEnter(session.state.nodeId ?? scriptedNodeId);
+    fireNodeEnter(session.state.nodeId ?? node.nodeId);
   }
 
   // 选择后进入新节点：触发新节点的进入事件
-  if (req.intent === 'choice' && pickedChoice && scriptedNodeId && scriptedNodeId !== session.state.nodeId) {
-    fireNodeEnter(scriptedNodeId);
+  if (req.intent === 'choice' && pickedChoice && node.nodeId && node.nodeId !== session.state.nodeId) {
+    fireNodeEnter(node.nodeId);
   }
 
   // 全局事件 + 当前节点事件（turn_start / player_action）
-  const currentEvs = [...eventsOfNode(scriptedNodeId), ...allEvents];
+  const currentEvs = [...eventsOfNode(node.nodeId), ...allEvents];
   const turnStart = resolveEvents({
     events: currentEvs,
     trigger: 'turn_start',
     state,
-    nodeId: scriptedNodeId,
+    nodeId: node.nodeId,
     playerInput: req.content,
     rng,
     turn: state.events.turns,
@@ -406,7 +415,7 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
     events: currentEvs,
     trigger: 'player_action',
     state,
-    nodeId: scriptedNodeId,
+    nodeId: node.nodeId,
     playerInput: req.content,
     rng,
     turn: state.events.turns,
@@ -415,23 +424,18 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
   firedEvents.push(...actionEvents.records);
 
   // 事件跳转
-  if (script && state.nodeId && state.nodeId !== scriptedNodeId) {
-    const jumped = enterNode(script, state.nodeId, state, { ownAbilities: playerChar?.abilities });
-    state = jumped.state;
-    scriptedNodeId = jumped.nodeId;
-    scriptedChoices = jumped.choices;
-    nodeDirective = jumped.directive;
-    isEnding = jumped.ending;
-    endingTitle = jumped.endingTitle;
+  if (script && state.nodeId && state.nodeId !== node.nodeId) {
+    // 复用同一个吸收函数：跳转节点同样要更新选项/描述/结局状态
+    applyNodeAdvance(enterNode(script, state.nodeId, state, { ownAbilities: playerChar?.abilities }));
   }
 
   /* ---------- 3.2 剧情偏离计数 ---------- */
   // 只有「玩家这一手把节点推进了」才算回到主线。模型本回合写的 goto 不会
   // 立刻改节点，它要等玩家点那个选项才生效，所以这里只看节点有没有变。
-  const advancedThisTurn = !script || scriptedNodeId !== session.state.nodeId;
+  const advancedThisTurn = !script || node.nodeId !== session.state.nodeId;
   const plotDrift = advancedThisTurn ? 0 : (session.state.plotDrift ?? 0) + 1;
-  const plotNodeTitle = script && scriptedNodeId ? findNode(script, scriptedNodeId)?.title : undefined;
-  const plotTargetId = scriptedChoices?.find((c) => c.next)?.next;
+  const plotNodeTitle = script && node.nodeId ? findNode(script, node.nodeId)?.title : undefined;
+  const plotTargetId = node.choices?.find((c) => c.next)?.next;
   // 偏离时把这一回合当「额外回合」：抽两个母题给模型当素材，而不是硬拉回主线
   const plotMotifs =
     plotDrift > 0 ? shuffleTake(PLOT_MOTIFS, 3, rng) : undefined;
@@ -441,29 +445,30 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
   const rollForSan = (skill: string, target: number, difficulty: CheckDifficulty = 'regular') =>
     performCheck({ skill, target, difficulty, rng, pack });
 
-  // 事件里声明的理智检定
-  const findEventById = (id: string): GameEvent | undefined =>
-    allEvents.find((e) => e.id === id) ??
-    script?.nodes.flatMap((n) => n.events).find((e) => e.id === id);
-
-  for (const record of firedEvents) {
-    const spec = findEventById(record.eventId)?.sanCheck;
-    if (!spec || !state.sheet || !pack.sanity) continue;
-    const out = sanCheck(state.sheet, { successLoss: spec.successLoss, failLoss: spec.failLoss }, pack, rng, rollForSan);
+  /**
+   * 执行一次理智检定并把它写进 state + sanResults。
+   *
+   * 事件声明的理智检定（下面）与模型主动要求的理智检定（第 10 步）
+   * 原先各抄了一份「算 → 加临时疯狂 condition → withResource → 记结果」，
+   * 而且都硬编码过 san 这个键名。现在统一走这里。
+   */
+  const applySanCheck = (spec: { successLoss?: string; failLoss?: string }) => {
+    if (!state.sheet || !pack.sanity) return;
+    const out = sanCheck(
+      state.sheet,
+      { successLoss: spec.successLoss, failLoss: spec.failLoss ?? '1d6' },
+      pack,
+      rng,
+      rollForSan,
+    );
     // SAN 的存储键由规则书决定（默认 'san'），不能硬写 sheet.san
     const sanKey = pack.sanityResource || 'san';
+    const conditions = out.bout
+      ? [...new Set([...state.sheet.conditions, `临时疯狂：${out.bout}`])]
+      : [...state.sheet.conditions];
     state = {
       ...state,
-      sheet: withResource(
-        {
-          ...state.sheet,
-          conditions: out.bout
-            ? [...new Set([...state.sheet.conditions, `临时疯狂：${out.bout}`])]
-            : [...state.sheet.conditions],
-        },
-        sanKey,
-        out.sanAfter,
-      ),
+      sheet: withResource({ ...state.sheet, conditions }, sanKey, out.sanAfter),
     };
     sanResults.push({
       expression: out.expression,
@@ -474,9 +479,17 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
       permanentInsane: out.permanentInsane,
       detail: out.detail,
     });
+  };
+
+  // 事件里声明的理智检定
+  const findEventById = (id: string): GameEvent | undefined =>
+    allEvents.find((e) => e.id === id) ??
+    script?.nodes.flatMap((n) => n.events).find((e) => e.id === id);
+
+  for (const record of firedEvents) {
+    const spec = findEventById(record.eventId)?.sanCheck;
+    if (spec) applySanCheck(spec);
   }
-
-
 
   /* ---------- 4. 世界书 ---------- */
   const scanTexts = [...history.slice(-8).map((m) => m.content), req.content];
@@ -555,7 +568,7 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
       events: evs,
       trigger: trig,
       state,
-      nodeId: scriptedNodeId,
+      nodeId: node.nodeId,
       playerInput: req.content,
       rng,
       turn: state.events.turns,
@@ -588,7 +601,7 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
     playerInput: req.content,
     intent: req.intent,
     pack,
-    nodeDirective,
+    nodeDirective: node.directive,
     checkResults: checks,
     eventRecords: firedEvents,
     rollText,
@@ -600,7 +613,7 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
     legacyText: renderLegacy(state.legacy, world.inheritance),
     kpMode: req.kpMode,
     directing: req.intent === 'direct',
-    currentNodeId: scriptedNodeId,
+    currentNodeId: node.nodeId,
     scriptNodes: script?.nodes.map((n) => ({ id: n.id, title: n.title })),
     currentNodeTitle: plotNodeTitle,
     plotDrift,
@@ -659,7 +672,7 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
 
   /* ---------- 9. 离线兜底 ---------- */
   if (!rawBuffer.trim()) {
-    const fallback = fallbackNarration(world, state, req, failure, scriptedChoices, pack);
+    const fallback = fallbackNarration(world, state, req, failure, node.choices, pack);
     yield { type: 'notice', text: failure ? `模型调用失败，已切换为离线旁白：${failure}` : '已使用离线旁白模式' };
     yield { type: 'token', text: stripMetaStreaming(fallback).trim() };
     rawBuffer = fallback;
@@ -697,45 +710,14 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
   const merged = mergeModelMeta(state, parsed.meta);
   state = merged.state;
 
-  // 模型主动要求的理智检定
+  // 模型主动要求的理智检定（默认失败扣 1d6，COC7 的常规写法）
   const modelSan = parsed.meta?.sanCheck;
-  if (modelSan && state.sheet && pack.sanity) {
-    const out = sanCheck(
-      state.sheet,
-      { successLoss: modelSan.successLoss, failLoss: modelSan.failLoss ?? '1d6' },
-      pack,
-      rng,
-      (skill, target) => performCheck({ skill, target, difficulty: 'regular', rng, pack }),
-    );
-    const sanKey = pack.sanityResource || 'san';
-    state = {
-      ...state,
-      sheet: withResource(
-        {
-          ...state.sheet,
-          conditions: out.bout
-            ? [...new Set([...state.sheet.conditions, `临时疯狂：${out.bout}`])]
-            : [...state.sheet.conditions],
-        },
-        sanKey,
-        out.sanAfter,
-      ),
-    };
-    sanResults.push({
-      expression: out.expression,
-      loss: out.loss,
-      sanAfter: out.sanAfter,
-      temporaryInsane: out.temporaryInsane,
-      bout: out.bout,
-      permanentInsane: out.permanentInsane,
-      detail: out.detail,
-    });
-  }
+  if (modelSan) applySanCheck({ successLoss: modelSan.successLoss, failLoss: modelSan.failLoss ?? '1d6' });
 
   // 模型建议的检定：不自动掷，交给玩家确认
   const pendingCheck = checks.length ? undefined : merged.checkRequest;
 
-  if (script && scriptedNodeId) state = { ...state, nodeId: scriptedNodeId };
+  if (script && node.nodeId) state = { ...state, nodeId: node.nodeId };
   state = { ...state, plotDrift };
 
   const meta: MessageMeta = { ...merged.meta };
@@ -754,7 +736,7 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
   // 选项来源：模型给的优先（更有临场感）；模型没给推进路径时，补上剧本分支，
   // 否则剧本世界会永远停在同一个节点
   if (meta.choices?.length) {
-    const scripted = scriptedChoices ?? [];
+    const scripted = node.choices ?? [];
     const scriptByText = new Map(scripted.map((c) => [c.text.trim(), c]));
 
     // 模型常把剧本选项原样抄一遍。文本相同就继承剧本的 next，
@@ -763,7 +745,7 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
       const twin = scriptByText.get(c.text.trim());
       const next = c.next ?? twin?.next;
       // 模型有时把 goto 指回当前节点，那等于原地踏步，直接丢掉
-      return { ...c, source: 'model' as const, next: next && next !== scriptedNodeId ? next : undefined };
+      return { ...c, source: 'model' as const, next: next && next !== node.nodeId ? next : undefined };
     });
 
     const canAdvance = modelChoices.some((c) => c.next);
@@ -790,12 +772,12 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
       }
     }
     meta.choices = cut;
-  } else if (scriptedChoices?.length) {
+  } else if (node.choices?.length) {
     const wantCount = Math.max(1, Math.min(8, Number(worldRules.choiceCount) || 3));
-    meta.choices = scriptedChoices.slice(0, Math.max(wantCount, 1)).map((c) => ({ ...c, source: 'script' as const }));
+    meta.choices = node.choices.slice(0, Math.max(wantCount, 1)).map((c) => ({ ...c, source: 'script' as const }));
   }
 
-  if (scriptedNodeId) meta.nodeId = scriptedNodeId;
+  if (node.nodeId) meta.nodeId = node.nodeId;
   if (loreHits.length) {
     meta.loreHits = loreHits.map((h) => h.entry.comment || h.entry.keys[0] || '条目');
     // 结构化版本带上配图：阅读器要在气泡里把命中的图显示出来
@@ -825,21 +807,21 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
   }
   if (actingMember) meta.memberId = actingMember.id;
 
-  if (isEnding && endingTitle) state = { ...state, scene: endingTitle };
+  if (node.ending && node.endingTitle) state = { ...state, scene: node.endingTitle };
 
   /*
    * 结局处理。
    *
    * 两种情况要分开：
-   *  1. 刚走进结局节点（justReachedEnding）—— 生成/更新继承存档，弹一次提示，
+   *  1. 刚走进结局节点 —— 生成/更新继承存档，弹一次提示，
    *     并让前端显示「写结尾 / 尾声」的选择卡。
    *  2. 已经停在结局节点里继续聊（尾声模式）—— 只更新存档内容（反映状态变化），
    *     不再重复弹提示、不再重复标记结局。
    *
-   * 之前没有这个区分，`isEnding` 每回合都为 true，
-   * 于是结局存档被反复覆盖、提示每轮弹一次。
+   * 「是不是第一次」只看 state.ending.announced，不看节点本身：
+   * 节点是结局节点这件事每回合都成立，用它判断会导致存档被反复覆盖、提示每轮弹一次。
    */
-  if (isEnding) {
+  if (node.ending) {
     const endingState = state.ending ?? { announced: false };
 
     // 存档照常生成/更新：结局那一刻生成一次，之后尾声里状态有变也刷新
@@ -850,7 +832,7 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
         characterName: playerChar?.name ?? session.playerName,
         characterId: effectiveCharacterId,
         abilities,
-        ending: { nodeId: scriptedNodeId, title: endingTitle, reached: true },
+        ending: { nodeId: node.nodeId, title: node.endingTitle, reached: true },
         // 模型没写 summary 时，用最后一段叙述兜底，保证续作至少有前情可读
         summary: state.summary || text.slice(0, 1200),
       });
@@ -860,30 +842,30 @@ export async function* runTurn(req: ChatRequest, abortSignal?: AbortSignal): Asy
     }
 
     // 结局信息始终写进 meta，前端据此显示结局标记（这是「事实」，不是「提示」）
-    meta.ending = { nodeId: scriptedNodeId, title: endingTitle };
+    meta.ending = { nodeId: node.nodeId, title: node.endingTitle };
 
     // 只有第一次到达时才提示 + 要求玩家做选择
     if (!endingState.announced) {
       state = {
         ...state,
         ending: {
-          nodeId: scriptedNodeId,
-          title: endingTitle,
+          nodeId: node.nodeId,
+          title: node.endingTitle,
           announced: true,
           mode: endingState.mode,
         },
       };
       meta.endingChoice = {
-        nodeId: scriptedNodeId,
-        title: endingTitle,
+        nodeId: node.nodeId,
+        title: node.endingTitle,
       };
       yield {
         type: 'notice',
-        text: `故事走到了结局「${endingTitle ?? '结局'}」。要就此收尾，还是继续留在尾声里？`,
+        text: `故事走到了结局「${node.endingTitle ?? '结局'}」。要就此收尾，还是继续留在尾声里？`,
       };
     } else {
       // 已经提示过：把当前选择状态带上，避免前端重复弹卡
-      state = { ...state, ending: { ...endingState, nodeId: scriptedNodeId, title: endingTitle } };
+      state = { ...state, ending: { ...endingState, nodeId: node.nodeId, title: node.endingTitle } };
     }
 
     // 已选「结束」：不再允许继续对话

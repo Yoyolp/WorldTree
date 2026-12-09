@@ -1,25 +1,16 @@
-﻿<script setup lang="ts">
-import { onMounted, ref } from 'vue';
+<script setup lang="ts">
 import { useRouter } from 'vue-router';
 import type { WorldBook } from '@worldtree/shared';
 import { api } from '@/api';
 import { askConfirm, askText, formatTime, toast } from '@/utils/ui';
+import { useList } from '@/composables/useList';
 
 const router = useRouter();
-const books = ref<WorldBook[]>([]);
-const loading = ref(true);
 
-async function load() {
-  loading.value = true;
-  try {
-    const res = await api.listBooks();
-    books.value = res.items;
-  } catch (err) {
-    toast((err as Error).message);
-  } finally {
-    loading.value = false;
-  }
-}
+// 取数 / loading 走通用列表骨架
+const { items: books, loading, load } = useList<WorldBook>({
+  fetch: () => api.listBooks(),
+});
 
 async function createBook() {
   const name = await askText('新建世界书', '', '世界书用于存放大量设定，命中关键词时会自动注入上下文。');
@@ -39,8 +30,6 @@ async function remove(b: WorldBook) {
   await load();
   toast('已删除');
 }
-
-onMounted(load);
 </script>
 
 <template>

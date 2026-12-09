@@ -14,7 +14,8 @@ function rowToMessage(r: Row): Message {
   };
 }
 
-export function rowToSession(r: Row): Session {
+/** 数据库行 → Session。只在本文件的 sessions 读模型里用。 */
+function rowToSession(r: Row): Session {
   return {
     id: r.id,
     worldId: r.world_id,

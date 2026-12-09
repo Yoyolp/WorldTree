@@ -1,26 +1,18 @@
-﻿<script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+<script setup lang="ts">
+import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import type { ScriptListItem } from '@/api';
 import { api } from '@/api';
 import { askConfirm, askText, toast } from '@/utils/ui';
+import { useList } from '@/composables/useList';
 import WtLoader from '@/components/WtLoader.vue';
 
 const router = useRouter();
-const items = ref<ScriptListItem[]>([]);
-const loading = ref(true);
 
-async function load() {
-  loading.value = true;
-  try {
-    const res = await api.listScripts();
-    items.value = res.items;
-  } catch (err) {
-    toast((err as Error).message);
-  } finally {
-    loading.value = false;
-  }
-}
+// 取数 / loading 走通用列表骨架
+const { items, loading } = useList<ScriptListItem>({
+  fetch: () => api.listScripts(),
+});
 
 async function create() {
   const name = await askText('新建剧本', '', '剧本用 Markdown DSL 编写，保存时会自动编译为节点图。');
@@ -39,8 +31,6 @@ async function remove(item: ScriptListItem) {
   // 剧本没有独立删除接口，借世界删除逻辑：直接提示手动删
   toast('请在世界编辑页解绑，或直接删除 content/' + item.file);
 }
-
-onMounted(load);
 </script>
 
 <template>

@@ -32,17 +32,8 @@ const post = (p, b) => send('POST', p, b);
 const patch = (p, b) => send('PATCH', p, b);
 const del = (p) => send('DELETE', p);
 
-let pass = 0;
-let fail = 0;
-const ok = (name, cond, extra = '') => {
-  if (cond) {
-    pass++;
-    console.log(`  ✓ ${name}${extra ? ` — ${extra}` : ''}`);
-  } else {
-    fail++;
-    console.log(`  ✗ ${name}${extra ? ` — ${extra}` : ''}`);
-  }
-};
+// 断言与汇总：见 tools/_assert.mjs
+import { ok, summary } from './_assert.mjs';
 
 const tray = { sessions: [], characters: [], worlds: [] };
 const cleanup = async () => {
@@ -239,5 +230,4 @@ try {
   await cleanup();
 }
 
-console.log(`\n结果：${pass} 通过 / ${fail} 失败\n`);
-process.exit(fail ? 1 : 0);
+summary();

@@ -11,6 +11,8 @@
     "build": "pnpm --filter @worldtree/server build && pnpm --filter @worldtree/web build",
     "start": "pnpm --filter @worldtree/server start",
     "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @worldtree/server test",
+    "test:unit": "pnpm --filter @worldtree/server test",
     "clean": "pnpm -r exec node -e \"const fs=require('fs');for(const d of ['dist','.vite'])fs.rmSync(d,{recursive:true,force:true})\""
   },
   "engines": {

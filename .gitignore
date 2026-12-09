@@ -13,3 +13,6 @@ apps/server/data/
 .DS_Store
 Thumbs.db
 pnpm-debug.log*
+# 测试与端到端验证用的临时工作区
+.tmp-e2e/
+tests/.tmp/

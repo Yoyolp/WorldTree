@@ -1,37 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import type { CharacterCard } from '@worldtree/shared';
 import { api } from '@/api';
 import { arrayBufferToBase64 } from '@/api/http';
 import { askConfirm, toast } from '@/utils/ui';
+import { useList } from '@/composables/useList';
 import WtAvatar from '@/components/WtAvatar.vue';
 
 const router = useRouter();
-const items = ref<CharacterCard[]>([]);
-const loading = ref(true);
-const keyword = ref('');
 const fileInput = ref<HTMLInputElement | null>(null);
 
-const filtered = computed(() => {
-  const kw = keyword.value.trim().toLowerCase();
-  if (!kw) return items.value;
-  return items.value.filter((c) =>
-    [c.name, c.description, c.creatorNotes, ...c.tags].join(' ').toLowerCase().includes(kw),
-  );
+// 取数 / loading / 关键词过滤走通用列表骨架
+const { items, loading, keyword, filtered, load } = useList<CharacterCard>({
+  fetch: () => api.listCharacters(),
+  searchText: (c) => [c.name, c.description, c.creatorNotes, ...c.tags].join(' '),
 });
-
-async function load() {
-  loading.value = true;
-  try {
-    const res = await api.listCharacters();
-    items.value = res.items;
-  } catch (err) {
-    toast((err as Error).message);
-  } finally {
-    loading.value = false;
-  }
-}
 
 async function create() {
   try {
@@ -81,8 +65,6 @@ function exportJson(c: CharacterCard) {
 function exportPng(c: CharacterCard) {
   window.open(`/api/characters/${c.id}/export-png`, '_blank');
 }
-
-onMounted(load);
 </script>
 
 <template>

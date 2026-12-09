@@ -74,7 +74,6 @@ import { attack, beginCombat, endCombat, nextCombatTurn, readCombat } from './se
 import { parseIntent, runCheck } from './engine/resolver.js';
 import { acquire, withLock } from './lib/session-lock.js';
 import { requireRoomAccess, requireSessionAccess } from './lib/access.js';
-import { currentUser } from './lib/auth.js';
 
 const uid = (p: string) => shortId(p);
 

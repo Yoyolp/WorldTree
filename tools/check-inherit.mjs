@@ -14,17 +14,8 @@ const post = async (p, b) =>
 const patch = async (p, b) =>
   (await fetch(B + p, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).json();
 
-let pass = 0;
-let fail = 0;
-const ok = (name, cond, extra = '') => {
-  if (cond) {
-    pass++;
-    console.log(`  ✓ ${name}${extra ? ` — ${extra}` : ''}`);
-  } else {
-    fail++;
-    console.log(`  ✗ ${name}${extra ? ` — ${extra}` : ''}`);
-  }
-};
+// 断言与汇总：见 tools/_assert.mjs
+import { ok, summary } from './_assert.mjs';
 
 /* ------------------------------------------------------------------ */
 console.log('\n[1] 能力注入到角色卡');
@@ -166,5 +157,4 @@ await fetch(`${B}/api/legacies/${snap.id}`, { method: 'DELETE' });
 await patch('/api/characters/lin-yan', { abilities: [] });
 console.log('  已清理');
 
-console.log(`\n结果：${pass} 通过 / ${fail} 失败\n`);
-process.exit(fail ? 1 : 0);
+summary();

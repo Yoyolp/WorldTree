@@ -9,24 +9,8 @@ await import('./_auth-patch.mjs');
  */
 const BASE = process.env.WT_BASE ?? 'http://127.0.0.1:5174';
 
-let passed = 0;
-let failed = 0;
-const failures = [];
-
-function ok(name, cond, extra = '') {
-  if (cond) {
-    passed++;
-    console.log(`  ✓ ${name}${extra ? ` — ${extra}` : ''}`);
-  } else {
-    failed++;
-    failures.push(name);
-    console.log(`  ✗ ${name}${extra ? ` — ${extra}` : ''}`);
-  }
-}
-
-function section(title) {
-  console.log(`\n[${title}]`);
-}
+// 断言与汇总：见 tools/_assert.mjs
+import { ok, section, summary } from './_assert.mjs';
 
 async function j(path, init) {
   const res = await fetch(BASE + path, {
@@ -409,10 +393,4 @@ await del(`/api/sessions/${forked.data.session.id}`);
 ok('测试世界线已清理', true);
 
 /* ------------------------------------------------------------------ */
-console.log(`\n结果：${passed} 通过 / ${failed} 失败`);
-if (failed) {
-  console.log('失败项：');
-  for (const f of failures) console.log(`  - ${f}`);
-}
-console.log('');
-process.exit(failed ? 1 : 0);
+summary();

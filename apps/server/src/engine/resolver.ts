@@ -9,6 +9,7 @@
  */
 
 import {
+  adjustResources,
   applyEventEffects,
   checkBonusFrom,
   choiceAvailable,
@@ -22,8 +23,6 @@ import {
   performCheck,
   renderEventNarrative,
   resolveSkillValue,
-  resourceMax,
-  resourceValue,
   rollFormula,
   spendLuckToSucceed,
   startNode,
@@ -144,27 +143,17 @@ export function applyScriptEffect(state: SessionState, effect?: ScriptEffect | n
   }
 
   if (next.sheet) {
+    // 资源增减（含 hp/mp/san/luck 与规则书自定义资源）统一走 shared 的 adjustResources。
+    // 早先这里分「固定字段」和「通用资源」两套逻辑，加新资源就要改两遍。
+    next.sheet = adjustResources(next.sheet, {
+      san: effect.sanDelta ?? 0,
+      hp: effect.hpDelta ?? 0,
+      mp: effect.mpDelta ?? 0,
+      luck: effect.luckDelta ?? 0,
+      ...(effect.resourceDelta ?? {}),
+    });
+
     const s = next.sheet;
-    if (effect.sanDelta) s.san = Math.max(0, Math.min(s.sanMax, s.san + effect.sanDelta));
-    if (effect.hpDelta) s.hp = Math.max(0, Math.min(s.hpMax, s.hp + effect.hpDelta));
-    if (effect.mpDelta) s.mp = Math.max(0, Math.min(s.mpMax, s.mp + effect.mpDelta));
-    if (effect.luckDelta) {
-      const cur = s.luck ?? s.attributes.LUCK;
-      s.luck = Math.max(0, Math.min(s.luckMax ?? s.attributes.LUCK, cur + effect.luckDelta));
-    }
-    // 通用资源增减（非 COC 规则书走这条）
-    for (const [key, delta] of Object.entries(effect.resourceDelta ?? {})) {
-      if (!delta) continue;
-      const cur = resourceValue(s, key);
-      const max = resourceMax(s, key);
-      const upper = max > 0 ? max : Number.MAX_SAFE_INTEGER;
-      const value = Math.max(0, Math.min(upper, cur + delta));
-      if (key === 'hp' || key === 'mp' || key === 'san' || key === 'luck') {
-        (s as unknown as Record<string, number>)[key] = value;
-      } else {
-        s.resources = { ...(s.resources ?? {}), [key]: value };
-      }
-    }
     for (const it of effect.addItems ?? []) {
       if (it && !s.items.includes(it)) s.items.push(it);
     }

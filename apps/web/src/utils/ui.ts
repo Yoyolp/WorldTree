@@ -159,19 +159,25 @@ export function evNumber(e: Event): number {
   return Number(evValue(e));
 }
 
-/* ------------------------------------------------------------------ */
-/* mdui 事件取值                                                       */
-/* ------------------------------------------------------------------ */
-
-/** 读取 input 类事件的值（mdui-text-field 会把值放在 target.value） */
-export function evValueRaw(e: Event): string {
-  const el = e.target as { value?: string } | null;
-  return el?.value ?? '';
-}
+/**
+ * 兼容别名。
+ *
+ * 早先这里有 evValue 与 evValueRaw 两个**实现完全相同**的函数，
+ * 调用点分散在 CharacterEditView / RoomsView。保留旧名以免改动十几处调用；
+ * 新代码请用 evValue。
+ */
+export const evValueRaw = evValue;
 
 /* ------------------------------------------------------------------ */
 /* 能力                                                                */
 /* ------------------------------------------------------------------ */
+
+/*
+ * 能力的图标与中文标签由 @worldtree/shared 的 abilities.ts 提供，
+ * 前端不再各维护一份 —— 早先这里和 shared 各写了一遍同样的五个映射，
+ * 加一种能力类型要改两处，而且很容易改漏。
+ */
+export { ABILITY_KIND_ICONS, ABILITY_KIND_LABELS } from '@worldtree/shared';
 
 export const ABILITY_KINDS = [
   { value: 'cheat', label: '金手指' },
@@ -180,19 +186,3 @@ export const ABILITY_KINDS = [
   { value: 'item', label: '物品' },
   { value: 'curse', label: '诅咒' },
 ] as const;
-
-export const ABILITY_KIND_ICONS: Record<string, string> = {
-  cheat: 'auto_awesome',
-  skill: 'psychology',
-  talent: 'stars',
-  item: 'inventory_2',
-  curse: 'warning',
-};
-
-export const ABILITY_KIND_LABELS: Record<string, string> = {
-  cheat: '金手指',
-  skill: '技能',
-  talent: '天赋',
-  item: '物品',
-  curse: '诅咒',
-};

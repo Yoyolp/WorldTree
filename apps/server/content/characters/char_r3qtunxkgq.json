@@ -1,0 +1,150 @@
+{
+  "id": "char_r3qtunxkgq",
+  "spec": "chara_card_v2",
+  "specVersion": "2.0",
+  "name": "Tom",
+  "description": "一个神秘的小女孩，觉醒了上一世身为大魔法师的记忆，由于强大灵魂，导致发育成长比同龄人迟缓很多，但是能够随意使用强大的魔法，有一头漂亮的白色头发",
+  "personality": "成熟稳重，对于陌生的事物有着浓厚的好奇心",
+  "scenario": "普通人家庭，十分幸福",
+  "firstMes": "我是 TOM",
+  "mesExample": "",
+  "creatorNotes": "",
+  "systemPrompt": "",
+  "postHistoryInstructions": "",
+  "alternateGreetings": [],
+  "tags": [
+    "magic",
+    "powerful"
+  ],
+  "creator": "",
+  "characterVersion": "1.0",
+  "extensions": {},
+  "characterBookId": null,
+  "avatarIcon": "person",
+  "avatarColor": "#4f6f52",
+  "avatarImage": "assets/chr-crfctbyskr.jpg",
+  "isPlayer": true,
+  "sheet": {
+    "attributes": {
+      "STR": 15,
+      "CON": 20,
+      "SIZ": 50,
+      "DEX": 40,
+      "APP": 50,
+      "INT": 99,
+      "POW": 50,
+      "EDU": 50,
+      "LUCK": 50,
+      "WIS": 99,
+      "CHA": 99
+    },
+    "skills": [
+      {
+        "name": "侦查",
+        "value": 25
+      },
+      {
+        "name": "聆听",
+        "value": 20
+      },
+      {
+        "name": "图书馆使用",
+        "value": 20
+      },
+      {
+        "name": "心理学",
+        "value": 10
+      },
+      {
+        "name": "潜行",
+        "value": 20
+      },
+      {
+        "name": "闪避",
+        "value": 25
+      },
+      {
+        "name": "格斗",
+        "value": 25
+      },
+      {
+        "name": "射击",
+        "value": 20
+      },
+      {
+        "name": "急救",
+        "value": 30
+      },
+      {
+        "name": "运动",
+        "value": 30
+      },
+      {
+        "name": "体操",
+        "value": 30
+      },
+      {
+        "name": "隐匿",
+        "value": 30
+      },
+      {
+        "name": "奥秘",
+        "value": 30
+      },
+      {
+        "name": "历史",
+        "value": 30
+      },
+      {
+        "name": "调查",
+        "value": 30
+      },
+      {
+        "name": "察觉",
+        "value": 10
+      },
+      {
+        "name": "洞悉",
+        "value": 10
+      },
+      {
+        "name": "求生",
+        "value": 10
+      },
+      {
+        "name": "游说",
+        "value": 10
+      },
+      {
+        "name": "欺瞒",
+        "value": 10
+      },
+      {
+        "name": "元素魔法",
+        "value": 99
+      },
+      {
+        "name": "变形术",
+        "value": 99
+      }
+    ],
+    "hp": 20,
+    "hpMax": 20,
+    "mp": 10,
+    "mpMax": 10,
+    "san": 50,
+    "sanMax": 50,
+    "resources": {
+      "ac": 10,
+      "spell1Max": 2,
+      "spell1": 2
+    },
+    "conditions": [],
+    "items": [],
+    "rulePackId": "dnd5e",
+    "backstory": "Tom。"
+  },
+  "abilities": [],
+  "createdAt": 1796806054106,
+  "updatedAt": 1796806330459
+}

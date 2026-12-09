@@ -23,17 +23,8 @@ if (!TOKEN) {
   process.exit(1);
 }
 
-let pass = 0;
-let fail = 0;
-function ok(name, cond, detail = '') {
-  if (cond) {
-    pass++;
-    console.log(`  ✓ ${name}${detail ? ` — ${detail}` : ''}`);
-  } else {
-    fail++;
-    console.log(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`);
-  }
-}
+// 断言与汇总：见 tools/_assert.mjs
+import { ok, summary } from './_assert.mjs';
 
 const child = spawn(
   EDGE,
@@ -264,5 +255,4 @@ console.log('\n[8] 运行期无异常');
 ok('没有未捕获的 JS 异常', errors.length === 0, errors.slice(0, 2).join(' | '));
 
 child.kill();
-console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
-process.exit(fail ? 1 : 0);
+summary();

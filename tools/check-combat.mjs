@@ -11,17 +11,8 @@ const j = async (p) => (await fetch(B + p)).json();
 const post = async (p, b) =>
   (await fetch(B + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).json();
 
-let pass = 0;
-let fail = 0;
-const ok = (name, cond, extra = '') => {
-  if (cond) {
-    pass++;
-    console.log(`  ✓ ${name}${extra ? ` — ${extra}` : ''}`);
-  } else {
-    fail++;
-    console.log(`  ✗ ${name}${extra ? ` — ${extra}` : ''}`);
-  }
-};
+// 断言与汇总：见 tools/_assert.mjs
+import { ok, summary } from './_assert.mjs';
 
 /* ------------------------------------------------------------------ */
 console.log('\n[1] 剧本 DSL 支持理智检定');
@@ -106,5 +97,4 @@ console.log('\n[3] 战斗外不能攻击');
 
 await fetch(`${B}/api/sessions/${sid}`, { method: 'DELETE' });
 
-console.log(`\n结果：${pass} 通过 / ${fail} 失败\n`);
-process.exit(fail ? 1 : 0);
+summary();

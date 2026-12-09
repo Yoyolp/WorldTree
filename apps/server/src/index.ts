@@ -92,10 +92,16 @@ async function main(): Promise<void> {
     // 这里保留 decorateReply（默认 true）：setNotFoundHandler 要用 reply.sendFile
     await app.register(fastifyStatic, { root: WEB_DIST, prefix: '/' });
     app.setNotFoundHandler((req, reply) => {
-      if (req.url.startsWith('/api')) {
+      // API 与图片都返回真正的 404。
+      //
+      // /media/ 曾经漏在这里：图片被删掉后，请求落到 SPA 兜底，
+      // 浏览器收到的是 200 + index.html —— 前端拿它当图片用，永远显示"坏图"，
+      // 而且「图片是否存在」这件事从此无法判断。
+      if (req.url.startsWith('/api') || req.url.startsWith('/media')) {
         reply.code(404).send({ error: 'Not Found' });
         return;
       }
+      // 其余路径是前端路由，交给 SPA（刷新深链接不该 404）
       reply.sendFile('index.html');
     });
   }

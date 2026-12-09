@@ -13,17 +13,8 @@
 const BASE = process.env.WT_BASE || 'http://127.0.0.1:5199';
 const TOKEN = process.env.WT_TOKEN || '';
 
-let pass = 0;
-let fail = 0;
-function ok(name, cond, detail = '') {
-  if (cond) {
-    pass++;
-    console.log(`  ✓ ${name}${detail ? ` — ${detail}` : ''}`);
-  } else {
-    fail++;
-    console.log(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`);
-  }
-}
+// 断言与汇总：见 tools/_assert.mjs
+import { ok, summary } from './_assert.mjs';
 
 async function get(path) {
   const res = await fetch(`${BASE}${path}`, {
@@ -245,8 +236,7 @@ async function main() {
   ok('技能效果渲染成功', effectHtml.length > 0, `${effectHtml.length} 字符`);
   ok('技能效果里的粗体生效', effectHtml.includes('<strong>') || effectHtml.includes('<p>'));
 
-  console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
-  process.exit(fail ? 1 : 0);
+  summary();
 }
 
 main().catch((err) => {

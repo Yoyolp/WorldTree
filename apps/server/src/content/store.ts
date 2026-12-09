@@ -1,4 +1,5 @@
 import {
+  base64Decode,
   compileScript,
   extractCharaFromPng,
   fromSTCard,
@@ -9,7 +10,6 @@ import {
   toSTWorldInfo,
   type CharacterCard,
   type ContentHealth,
-  type RulePackId,
   type StoryScript,
   type World,
   type WorldBook,
@@ -21,10 +21,9 @@ import {
   readTextFile,
   removeFile,
   safeFilename,
-  writeBinaryFile,
   writeTextFile,
 } from '../env.js';
-import { all, one, parseJson, run } from '../db.js';
+import { all, one, parseJson, run, transaction } from '../db.js';
 import { loadRulePackPlugins } from './rulepack-plugins.js';
 
 /* ------------------------------------------------------------------ */
@@ -231,7 +230,7 @@ export function loadCharacterFile(rel: string): Loaded<CharacterCard> {
           warnings,
         };
       }
-      parsed = JSON.parse(decodeBase64(b64));
+      parsed = JSON.parse(new TextDecoder().decode(base64Decode(b64)));
     } else {
       parsed = JSON.parse(readTextFile(rel));
     }
@@ -351,7 +350,18 @@ export function saveScriptFile(rel: string, markdown: string): ScriptRecord {
 /* 同步：文件 → 数据库镜像                                              */
 /* ------------------------------------------------------------------ */
 
+/**
+ * 全量重扫：文件 → 数据库镜像。
+ *
+ * 整个扫描包在一个事务里。早先没有事务，中途某个文件读失败或引用校验抛错，
+ * 会留下一张半空的表（DELETE 已经执行、INSERT 还没跑完）—— 表现是内容
+ * 「莫名其妙少了一半」，重启才能恢复。现在要么全成功，要么全不变。
+ */
 export function syncAllContent(): ContentHealth {
+  return transaction(() => syncAllContentUnsafe());
+}
+
+function syncAllContentUnsafe(): ContentHealth {
   const health: ContentHealth = {
     worlds: 0,
     characters: 0,
@@ -533,10 +543,6 @@ function worldBookExists(id: string): boolean {
   return !!one('SELECT 1 AS x FROM c_worldbooks WHERE id = ?', [id]);
 }
 
-function decodeBase64(text: string): string {
-  return Buffer.from(text, 'base64').toString('utf8');
-}
-
 /* ------------------------------------------------------------------ */
 /* 删除                                                                */
 /* ------------------------------------------------------------------ */
@@ -544,18 +550,4 @@ function decodeBase64(text: string): string {
 export function deleteContentFile(rel: string | undefined): void {
   if (!rel) return;
   removeFile(rel);
-}
-
-/* ------------------------------------------------------------------ */
-/* 统计                                                                */
-/* ------------------------------------------------------------------ */
-
-export function countSessionsByWorld(worldId: string): number {
-  const r = one<{ c: number }>('SELECT COUNT(*) AS c FROM sessions WHERE world_id = ?', [worldId]);
-  return r?.c ?? 0;
-}
-
-export function lastPlayedAt(worldId: string): number | undefined {
-  const r = one<{ t: number | null }>('SELECT MAX(updated_at) AS t FROM sessions WHERE world_id = ?', [worldId]);
-  return r?.t ?? undefined;
 }

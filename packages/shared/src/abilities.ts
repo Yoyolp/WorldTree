@@ -16,7 +16,7 @@ import type {
   CocSheet,
   SessionState,
 } from './types.js';
-import { resourceValue } from './sheet.js';
+import { adjustResources, resourceValue } from './sheet.js';
 
 /* ------------------------------------------------------------------ */
 /* 收集                                                                */
@@ -169,28 +169,16 @@ export function useAbility(
   // 记次数
   next.abilityUses![ability.id] = (next.abilityUses![ability.id] ?? ability.used ?? 0) + 1;
 
-  // 扣代价
+  // 扣代价：统一走 sheet.ts 的 adjustResources（取负），不再手写夹紧与存储分支
   const cost: AbilityCost | undefined = ability.effect.cost;
   if (cost && next.sheet) {
-    const s = next.sheet;
-    if (cost.san) s.san = Math.max(0, Math.min(s.sanMax, s.san - cost.san));
-    if (cost.hp) s.hp = Math.max(0, Math.min(s.hpMax, s.hp - cost.hp));
-    if (cost.mp) s.mp = Math.max(0, Math.min(s.mpMax, s.mp - cost.mp));
-    if (cost.luck) {
-      const cur = s.luck ?? s.attributes.LUCK;
-      s.luck = Math.max(0, Math.min(s.luckMax ?? s.attributes.LUCK, cur - cost.luck));
-    }
-    // 通用资源代价
-    for (const [key, need] of Object.entries(cost.resource ?? {})) {
-      if (!need) continue;
-      const cur = resourceValue(s, key);
-      const value = Math.max(0, cur - need);
-      if (key === 'hp' || key === 'mp' || key === 'san' || key === 'luck') {
-        (s as unknown as Record<string, number>)[key] = value;
-      } else {
-        s.resources = { ...(s.resources ?? {}), [key]: value };
-      }
-    }
+    next.sheet = adjustResources(next.sheet, {
+      san: -(cost.san ?? 0),
+      hp: -(cost.hp ?? 0),
+      mp: -(cost.mp ?? 0),
+      luck: -(cost.luck ?? 0),
+      ...Object.fromEntries(Object.entries(cost.resource ?? {}).map(([k, v]) => [k, -(Number(v) || 0)])),
+    });
   }
 
   // 一次性标记

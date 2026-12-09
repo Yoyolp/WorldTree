@@ -110,7 +110,7 @@ export interface ScanResult {
  *  - cooldown 触发后 N 回合内不再注入
  *  - sticky 触发后 N 回合内无条件注入
  *  - recursiveScanning 命中的内容再参与下一轮关键词扫描
- *  - at_depth 的条目按 depth 插进历史（由调用方 renderDepthLore 使用）
+ *  - at_depth 的条目按 depth 插进历史（由 llm/prompt.ts 的 insertDepthLore 使用）
  */
 export function scanWorldBook(opts: ScanOptions): ScanResult {
   const { book } = opts;
@@ -245,9 +245,4 @@ export function renderLore(hits: LoreHit[], position: 'before_char' | 'after_cha
     })
     .join('\n\n');
   return `<世界书>\n${body}\n</世界书>`;
-}
-
-/** 深度注入条目（at_depth） */
-export function renderDepthLore(hits: LoreHit[]): string {
-  return renderLore(hits, 'at_depth');
 }

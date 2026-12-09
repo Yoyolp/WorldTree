@@ -1,4 +1,4 @@
-﻿import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTENT_DIR, CONTENT_SUBDIRS } from './env.js';
 
@@ -794,6 +794,23 @@ export function ensureSeed(): { created: number } {
     created++;
   }
   return { created };
+}
+
+/*
+ * CLI 入口。
+ *
+ * package.json 里 `pnpm seed` 指向这个文件（tsx src/seed.ts），
+ * 但早先这里只有 export、没有可执行语句 —— 命令跑完什么都不做，静默成功。
+ * 现在真正调用一次并把结果打出来。
+ */
+const isCli = process.argv[1] && /seed\.(ts|js)$/.test(process.argv[1]);
+if (isCli) {
+  const res = ensureSeed();
+  if (res.created) {
+    console.log(`已写入 ${res.created} 个示例内容文件 → ${CONTENT_DIR}`);
+  } else {
+    console.log(`内容已存在，未覆盖任何文件 → ${CONTENT_DIR}`);
+  }
 }
 
 

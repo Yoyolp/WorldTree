@@ -136,22 +136,44 @@ export function getDb(): DatabaseSync {
   if (db) return db;
   ensureDirs();
   db = new DatabaseSync(DB_FILE);
-  /** 轻量迁移：给已存在的表补列 */
+  db.exec(SCHEMA);
+
+  // 已存在的库：补上后加的列（老存档 owner_id 为 NULL，按「无主」处理）
+  ensureColumn('rooms', 'kp_mode', "kp_mode TEXT NOT NULL DEFAULT 'ai'");
+  ensureColumn('rooms', 'owner_id', 'owner_id TEXT');
+  ensureColumn('sessions', 'owner_id', 'owner_id TEXT');
+
+  // 补列之后再建依赖新列的索引（顺序错了会报 no such column）
+  run('CREATE INDEX IF NOT EXISTS idx_sessions_owner ON sessions(owner_id)');
+  return db;
+}
+
+/**
+ * 轻量迁移：给已存在的表补列。
+ *
+ * 注意它必须在模块作用域：早先这个函数被误缩进进了 getDb() 内部，
+ * 靠函数提升才碰巧能用 —— 语法上是合法 JS，但语义上是「每次 getDb 都重定义一次」。
+ */
 function ensureColumn(table: string, column: string, ddl: string): void {
   const cols = all<{ name: string }>(`PRAGMA table_info(${table})`);
   if (cols.some((c) => c.name === column)) return;
   run(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
 }
-db.exec(SCHEMA);
 
-// 已存在的库：补上后加的列（老存档 owner_id 为 NULL，按「无主」处理）
-ensureColumn('rooms', 'kp_mode', "kp_mode TEXT NOT NULL DEFAULT 'ai'");
-ensureColumn('rooms', 'owner_id', 'owner_id TEXT');
-ensureColumn('sessions', 'owner_id', 'owner_id TEXT');
-
-// 补列之后再建依赖新列的索引（顺序错了会报 no such column）
-run('CREATE INDEX IF NOT EXISTS idx_sessions_owner ON sessions(owner_id)');
-  return db;
+/**
+ * 关闭数据库句柄并清空缓存。
+ *
+ * 单进程服务平时不需要它，但测试要在临时目录上跑完就把目录删掉 ——
+ * Windows 上文件还被 SQLite 握着时 rmSync 会 EPERM。
+ */
+export function closeDb(): void {
+  if (!db) return;
+  try {
+    db.close();
+  } catch {
+    /* 已经关了 */
+  }
+  db = null;
 }
 
 export type Row = Record<string, unknown>;

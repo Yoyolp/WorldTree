@@ -1,30 +1,22 @@
-﻿<script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+<script setup lang="ts">
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { legaciesApi } from '@/api';
 import type { LegacySnapshot } from '@worldtree/shared';
 import { askConfirm, formatTime, toast } from '@/utils/ui';
+import { useList } from '@/composables/useList';
 import WtLoader from '@/components/WtLoader.vue';
 
 const router = useRouter();
-const loading = ref(true);
-const items = ref<LegacySnapshot[]>([]);
 const expanded = ref<string | null>(null);
 
 /** 能接这些存档的世界 */
 const targets = ref<Record<string, { reason?: string; accepted: boolean }>>({});
 
-async function load() {
-  loading.value = true;
-  try {
-    const res = await legaciesApi.list();
-    items.value = res.items;
-  } catch (err) {
-    toast((err as Error).message);
-  } finally {
-    loading.value = false;
-  }
-}
+// 取数 / loading 走通用列表骨架
+const { items, loading, load } = useList<LegacySnapshot>({
+  fetch: () => legaciesApi.list(),
+});
 
 function toggle(id: string) {
   expanded.value = expanded.value === id ? null : id;
@@ -46,8 +38,6 @@ function relationTone(v: number) {
 }
 
 const hasAny = computed(() => items.value.length > 0);
-
-onMounted(load);
 </script>
 
 <template>

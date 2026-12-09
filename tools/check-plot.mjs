@@ -27,17 +27,8 @@ const j = async (p) => (await fetch(B + p)).json();
 const post = async (p, b) =>
   (await fetch(B + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).json();
 
-let pass = 0;
-let fail = 0;
-const ok = (name, cond, extra = '') => {
-  if (cond) {
-    pass++;
-    console.log(`  ✓ ${name}${extra ? ` — ${extra}` : ''}`);
-  } else {
-    fail++;
-    console.log(`  ✗ ${name}${extra ? ` — ${extra}` : ''}`);
-  }
-};
+// 断言与汇总：见 tools/_assert.mjs
+import { ok, summary } from './_assert.mjs';
 
 /* ------------------------------------------------------------------ */
 console.log('\n[1] 剧本编译：条件变体与日常事件池');
@@ -282,5 +273,4 @@ console.log('\n[6] 端到端：自由行动不推进 → 计入偏离 → 选项
   await fetch(`${B}/api/sessions/${sid}`, { method: 'DELETE' });
 }
 
-console.log(`\n结果：${pass} 通过 / ${fail} 失败\n`);
-process.exit(fail ? 1 : 0);
+summary();

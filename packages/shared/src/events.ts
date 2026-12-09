@@ -15,12 +15,9 @@ import type {
   SessionState,
 } from './types.js';
 import type { Rng } from './dice.js';
-import { resourceMax, resourceValue } from './sheet.js';
+import { adjustResources, resourceValue } from './sheet.js';
 
 export type { Rng };
-
-/** 存在平铺字段上的内置资源键（其余资源在 sheet.resources） */
-const FLAT_RESOURCE_KEYS = new Set(['hp', 'mp', 'san', 'luck']);
 
 /* ------------------------------------------------------------------ */
 /* 运行时状态                                                          */
@@ -257,35 +254,24 @@ export function applyEventEffects(state: SessionState, effect?: EventStateEffect
 
   if (next.sheet) {
     const s = next.sheet;
-    // 固定字段（COC 时代）逐项应用
-    if (effect.sanDelta) s.san = Math.max(0, Math.min(s.sanMax, s.san + effect.sanDelta));
-    if (effect.hpDelta) s.hp = Math.max(0, Math.min(s.hpMax, s.hp + effect.hpDelta));
-    if (effect.mpDelta) s.mp = Math.max(0, Math.min(s.mpMax, s.mp + effect.mpDelta));
-    if (effect.luckDelta) {
-      const luck = (s.luck ?? s.attributes.LUCK) + effect.luckDelta;
-      s.luck = Math.max(0, Math.min(s.luckMax ?? s.attributes.LUCK, luck));
-    }
-    // 通用资源：任何规则书声明的资源都从这里增减
-    for (const [key, delta] of Object.entries(effect.resourceDelta ?? {})) {
-      if (!delta) continue;
-      const cur = resourceValue(s, key);
-      const max = resourceMax(s, key);
-      const upper = max > 0 ? max : Number.MAX_SAFE_INTEGER;
-      const value = Math.max(0, Math.min(upper, cur + delta));
-      if (FLAT_RESOURCE_KEYS.has(key)) {
-        (s as unknown as Record<string, number>)[key] = value;
-      } else {
-        s.resources = { ...(s.resources ?? {}), [key]: value };
-      }
-    }
+    // 资源增减统一走 sheet.ts 的 adjustResources：夹紧范围、平铺/嵌套存储的差别
+    // 都在那里处理，这里不再各写一遍。
+    next.sheet = adjustResources(s, {
+      san: effect.sanDelta ?? 0,
+      hp: effect.hpDelta ?? 0,
+      mp: effect.mpDelta ?? 0,
+      luck: effect.luckDelta ?? 0,
+      ...(effect.resourceDelta ?? {}),
+    });
+
     for (const item of effect.addItems ?? []) {
-      if (item && !s.items.includes(item)) s.items.push(item);
+      if (item && !next.sheet.items.includes(item)) next.sheet.items.push(item);
     }
     if (effect.removeItems?.length) {
-      s.items = s.items.filter((i) => !effect.removeItems!.includes(i));
+      next.sheet.items = next.sheet.items.filter((i) => !effect.removeItems!.includes(i));
     }
     for (const c of effect.addConditions ?? []) {
-      if (c && !s.conditions.includes(c)) s.conditions.push(c);
+      if (c && !next.sheet.conditions.includes(c)) next.sheet.conditions.push(c);
     }
   }
 

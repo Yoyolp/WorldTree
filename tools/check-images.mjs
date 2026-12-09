@@ -24,17 +24,8 @@ const patch = async (p, b) =>
   (await fetch(B + p, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).json();
 const del = async (p) => (await fetch(B + p, { method: 'DELETE' })).json();
 
-let pass = 0;
-let fail = 0;
-const ok = (name, cond, extra = '') => {
-  if (cond) {
-    pass++;
-    console.log(`  ✓ ${name}${extra ? ` — ${extra}` : ''}`);
-  } else {
-    fail++;
-    console.log(`  ✗ ${name}${extra ? ` — ${extra}` : ''}`);
-  }
-};
+// 断言与汇总：见 tools/_assert.mjs
+import { ok, summary } from './_assert.mjs';
 
 /* 一张最小的合法 1x1 PNG（base64） */
 const TINY_PNG =
@@ -180,5 +171,4 @@ console.log('\n[4] 删除与清理');
   }
 }
 
-console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
-process.exit(fail ? 1 : 0);
+summary();

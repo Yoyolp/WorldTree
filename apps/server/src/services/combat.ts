@@ -13,6 +13,7 @@ import {
   dyingCheck,
   getRulePack,
   makeCombatant,
+  makeRng,
   performCheck,
   resolveAttack,
   resourceMax,
@@ -27,7 +28,6 @@ import {
   type Session,
   type SessionState,
 } from '@worldtree/shared';
-import { content } from '../content/store.js';
 import { sessions } from '../repo.js';
 
 export interface CombatActionResult {
@@ -35,17 +35,6 @@ export interface CombatActionResult {
   state: SessionState;
   log: string[];
   notes: string[];
-}
-
-function rngFor(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 function saveState(sessionId: string, state: SessionState): SessionState {
@@ -124,7 +113,7 @@ export function beginCombat(
 
   if (!combatants.length) throw new Error('没有可参战的单位');
 
-  const combat = startCombat(combatants, rngFor(input.seed ?? Date.now()));
+  const combat = startCombat(combatants, makeRng(input.seed ?? Date.now()));
   const state = saveState(session.id, { ...session.state, combat });
   return { combat, state, log: combat.log, notes: [] };
 }
@@ -147,7 +136,7 @@ export function attack(session: Session, input: AttackInput): CombatActionResult
   const defender = combat.combatants.find((c) => c.id === input.defenderId);
   if (!attacker || !defender) throw new Error('参战单位不存在');
 
-  const rng = rngFor(input.seed ?? Date.now() + combat.round * 97);
+  const rng = makeRng(input.seed ?? Date.now() + combat.round * 97);
   const pack = getRulePack(session.state.rulePackId);
 
   // 取攻击者自己的面板（单人用主面板，多人用成员面板）

@@ -1,4 +1,4 @@
-import {
+﻿import {
   acceptsFromWorld,
   applyLegacyToState,
   COC_SHEET_SCHEMA,
@@ -24,7 +24,7 @@ import {
 import { content } from '../content/store.js';
 import { messages, sessions } from '../repo.js';
 import { legacies } from '../repo.legacy.js';
-import { enterNode, initialState } from '../engine/resolver.js';
+import { initialState } from '../engine/resolver.js';
 
 /* ------------------------------------------------------------------ */
 /* 面板生成                                                            */
@@ -343,6 +343,20 @@ export interface ForkInput {
 }
 
 /**
+ * 世界线状态的深拷贝。
+ *
+ * 分叉要「冻结这一刻」：如果子线直接持有父线 state 的引用，
+ * 后面一条线的推演会改到另一条线的历史。这里必须是一次真正的深拷贝。
+ *
+ * 用 structuredClone 而不是 `JSON.parse(JSON.stringify(x))`：
+ * 后者会静默丢掉 undefined 之外的边缘值（NaN/Infinity → null），
+ * 而且在这些调用点各写了一遍。
+ */
+function cloneState(state: SessionState): SessionState {
+  return structuredClone(state);
+}
+
+/**
  * 从某条消息分叉。
  *
  * 关键点：分支必须从**分叉那一刻**的状态继续，而不是父线「现在」的状态。
@@ -358,12 +372,11 @@ export function forkSession(input: ForkInput): { session: Session; messages: Ret
   const now = Date.now();
   const count = sessions.countByWorld(world.id);
 
-  const snapshotState =
+  const snapshot = cloneState(
     messages.stateAt(input.messageId) ??
-    messages.stateAtOrBefore(parent.id, input.messageId) ??
-    JSON.parse(JSON.stringify(parent.state)) as SessionState;
-
-  const snapshot: SessionState = JSON.parse(JSON.stringify(snapshotState));
+      messages.stateAtOrBefore(parent.id, input.messageId) ??
+      parent.state,
+  );
 
   const child: Session = {
     ...parent,
@@ -374,7 +387,7 @@ export function forkSession(input: ForkInput): { session: Session; messages: Ret
     branchPointMessageId: input.messageId,
     snapshot,
     // 子线当前状态 = 分叉点状态；否则新线一打开就跳到父线的结局
-    state: JSON.parse(JSON.stringify(snapshot)),
+    state: cloneState(snapshot),
     messageCount: 0,
     archived: false,
     createdAt: now,
@@ -427,11 +440,6 @@ export function collectDescendants(sessionId: string): string[] {
   return out;
 }
 
-/** 统计删除一条世界线会连带删掉多少条分叉 */
-export function descendantCount(sessionId: string): number {
-  return Math.max(0, collectDescendants(sessionId).length - 1);
-}
-
 /**
  * 删除世界线。
  * 有分叉时连同所有后代一起删除——否则子线会因为父节点消失而变成孤儿，
@@ -466,42 +474,6 @@ export function sessionTree(worldId: string): BranchTreeNode[] {
   }
   return roots;
 }
-
-/* ------------------------------------------------------------------ */
-/* 内置面板                                                            */
-/* ------------------------------------------------------------------ */
-
-export function draftCharacter(): CharacterCard {
-  const now = Date.now();
-  return {
-    id: shortId('char'),
-    spec: 'chara_card_v2',
-    specVersion: '2.0',
-    name: '无名者',
-    description: '',
-    personality: '',
-    scenario: '',
-    firstMes: '',
-    mesExample: '',
-    creatorNotes: '',
-    systemPrompt: '',
-    postHistoryInstructions: '',
-    alternateGreetings: [],
-    tags: [],
-    creator: '',
-    characterVersion: '1.0',
-    extensions: {},
-    characterBookId: null,
-    avatarIcon: 'person',
-    avatarColor: '#4f6f52',
-    isPlayer: false,
-    sheet: undefined,
-    createdAt: now,
-    updatedAt: now,
-  };
-}
-
-export { emptyEventState, rollInvestigator as generateSheet };
 
 /* ------------------------------------------------------------------ */
 /* 存档导入                                                            */

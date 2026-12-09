@@ -319,10 +319,15 @@ export function resolveAttack(input: {
   return { attack, defense, hit, critical, damage, damageExpr, majorWound, dying, detail: bits.join('，') };
 }
 
-/** 濒死：每轮体质检定，失败即死亡 */
+/**
+ * 濒死：每轮体质检定，失败即死亡。
+ *
+ * `_rng` 目前不用（体质检定本身走注入的 rollSkill），但保留在签名里：
+ * 插件与既有调用点都按「状态随机器」的形状传参，删掉参数会静默改变调用约定。
+ */
 export function dyingCheck(
   sheet: CocSheet,
-  rng: Rng,
+  _rng: Rng,
   rollSkill: (skill: string, target: number, difficulty?: CheckDifficulty) => CheckResult,
 ): { survived: boolean; check: CheckResult; detail: string } {
   const conKey = 'CON';

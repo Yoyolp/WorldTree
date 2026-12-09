@@ -25,17 +25,8 @@ import {
 import { makeRng } from '../packages/shared/src/protocol.ts';
 import { getRulePack } from '../packages/shared/src/rulepacks.ts';
 
-let pass = 0;
-let fail = 0;
-const ok = (name, cond, extra = '') => {
-  if (cond) {
-    pass++;
-    console.log(`  ✓ ${name}${extra ? ` — ${extra}` : ''}`);
-  } else {
-    fail++;
-    console.log(`  ✗ ${name}${extra ? ` — ${extra}` : ''}`);
-  }
-};
+// 断言与汇总：见 tools/_assert.mjs
+import { ok, summary } from './_assert.mjs';
 
 const coc7 = getRulePack('coc7');
 
@@ -284,5 +275,4 @@ console.log('\n[6] 技能成长');
 }
 
 /* ------------------------------------------------------------------ */
-console.log(`\n结果：${pass} 通过 / ${fail} 失败\n`);
-process.exit(fail ? 1 : 0);
+summary();

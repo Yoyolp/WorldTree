@@ -18,17 +18,8 @@ const post = async (p, b, raw = false) => {
   return raw ? { status: res.status, data } : data;
 };
 
-let pass = 0;
-let fail = 0;
-const ok = (name, cond, extra = '') => {
-  if (cond) {
-    pass++;
-    console.log(`  ✓ ${name}${extra ? ` — ${extra}` : ''}`);
-  } else {
-    fail++;
-    console.log(`  ✗ ${name}${extra ? ` — ${extra}` : ''}`);
-  }
-};
+// 断言与汇总：见 tools/_assert.mjs
+import { ok, summary } from './_assert.mjs';
 
 /* ------------------------------------------------------------------ */
 console.log('\n[1] AI 当 KP：没有人类 KP 的回合');
@@ -138,5 +129,4 @@ for (const r of rooms.items) {
 }
 console.log('  已清理');
 
-console.log(`\n结果：${pass} 通过 / ${fail} 失败\n`);
-process.exit(fail ? 1 : 0);
+summary();

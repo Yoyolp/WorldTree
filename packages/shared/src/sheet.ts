@@ -135,8 +135,17 @@ export function getSheetSchema(pack: RulePack | undefined | null): SheetSchema |
   return pack?.sheetSchema;
 }
 
-/** 某个键是否是内置的平铺资源（hp/mp/san/luck） */
-const FLAT_RESOURCES = new Set(['hp', 'mp', 'san', 'luck']);
+/**
+ * 内置的平铺资源键（hp/mp/san/luck）。
+ *
+ * 这几个为了兼容旧存档写在面板顶层字段上，其余资源在 `resources` 里。
+ * **全平台只认这一处定义** —— 以前 events.ts / resolver.ts / abilities.ts
+ * 各自维护了一份同样的表，加一个内置资源要改三处。
+ */
+export const FLAT_RESOURCE_KEYS: ReadonlySet<string> = new Set(['hp', 'mp', 'san', 'luck']);
+
+/** 兼容旧名（局部使用处仍在用 FLAT_RESOURCES） */
+const FLAT_RESOURCES = FLAT_RESOURCE_KEYS;
 
 /**
  * 读资源当前值。
@@ -184,6 +193,33 @@ export function withResourceMax(sheet: CocSheet, key: string, value: number): Co
     return { ...sheet, [maxKey]: value } as CocSheet;
   }
   return { ...sheet, resources: { ...(sheet.resources ?? {}), [`${key}Max`]: value } };
+}
+
+/**
+ * 资源增减：按 `[0, 上限]` 夹紧后写回（不可变）。
+ *
+ * 以前「加血 / 扣理智 / 扣代价」这套夹紧逻辑在 events.ts、engine/resolver.ts、
+ * abilities.ts 里各写了一遍，并且各自维护了一份「哪些键是平铺字段」的表。
+ * 现在统一走这里 —— 加一个内置资源只需要改 `FLAT_RESOURCE_KEYS`。
+ *
+ * `delta` 为 0 时原样返回，调用方不必先判空。
+ */
+export function adjustResource(sheet: CocSheet, key: string, delta: number): CocSheet {
+  if (!delta) return sheet;
+  const cur = resourceValue(sheet, key);
+  const max = resourceMax(sheet, key);
+  const upper = max > 0 ? max : Number.POSITIVE_INFINITY;
+  return withResource(sheet, key, Math.max(0, Math.min(upper, cur + delta)));
+}
+
+/** 批量资源增减：`{ hp: -3, san: -1 }`。逐个夹紧，返回新面板 */
+export function adjustResources(sheet: CocSheet, deltas: Record<string, number> | undefined | null): CocSheet {
+  let next = sheet;
+  for (const [key, delta] of Object.entries(deltas ?? {})) {
+    if (!delta) continue;
+    next = adjustResource(next, key, Number(delta) || 0);
+  }
+  return next;
 }
 
 /** 属性表（算公式用） */
